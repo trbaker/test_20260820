@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArcGIS Online Map Viewer</title>
+
+  <!-- ArcGIS Maps SDK for JavaScript -->
+  <script type="module" src="https://js.arcgis.com/5.1/"></script>
+
+  <style>
+    :root {
+      --panel: #ffffff;
+      --border: #d8dee6;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #007ac2;
+      --accent-dark: #005e95;
+      --background: #f5f7fa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background: var(--background);
+    }
+
+    body {
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.8rem 1rem;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 600;
+    }
+
+    header span {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    main {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+    }
+
+    aside {
+      padding: 1rem;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow: auto;
+    }
+
+    .field {
+      margin-bottom: 1rem;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 0.4rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    input {
+      width: 100%;
+      padding: 0.7rem 0.75rem;
+      border: 1px solid #b9c1cc;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+
+    input:focus {
+      outline: 2px solid rgba(0, 122, 194, 0.25);
+      border-color: var(--accent);
+    }
+
+    button {
+      width: 100%;
+      padding: 0.72rem 0.9rem;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--accent-dark);
+    }
+
+    .help {
+      margin-top: 1rem;
+      color: var(--muted);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .status {
+      margin-top: 1rem;
+      padding: 0.7rem;
+      border-radius: 6px;
+      background: #eef5f9;
+      font-size: 0.85rem;
+      line-height: 1.35;
+    }
+
+    .map-wrap {
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+    }
+
+    arcgis-map {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    @media (max-width: 700px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(500px, 1fr);
+      }
+
+      aside {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>ArcGIS Online Map Viewer</h1>
+    <span>ArcGIS Maps SDK for JavaScript</span>
+  </header>
+
+  <main>
+    <aside>
+      <div class="field">
+        <label for="webmapId">ArcGIS Online Web Map item ID</label>
+        <input
+          id="webmapId"
+          type="text"
+          value="05e015c5f0314db9a487a9b46cb37eca"
+          spellcheck="false"
+          autocomplete="off"
+        />
+      </div>
+
+      <button id="loadMap" type="button">Load Web Map</button>
+
+      <div id="status" class="status" aria-live="polite">
+        Loading the sample public Web Map…
+      </div>
+
+      <div class="help">
+        <strong>Use your own map:</strong><br />
+        Open the Web Map in ArcGIS Online and copy the 32-character item ID from its URL.
+        Paste it above and choose <em>Load Web Map</em>.
+        <br /><br />
+        This simple version is intended for publicly accessible Web Maps.
+        Private or organization-only content normally requires ArcGIS authentication.
+      </div>
+    </aside>
+
+    <section class="map-wrap" aria-label="Interactive ArcGIS map">
+      <arcgis-map
+        id="map"
+        item-id="05e015c5f0314db9a487a9b46cb37eca"
+      >
+        <arcgis-search slot="top-right"></arcgis-search>
+        <arcgis-zoom slot="top-left"></arcgis-zoom>
+        <arcgis-home slot="top-left"></arcgis-home>
+        <arcgis-layer-list slot="bottom-right"></arcgis-layer-list>
+      </arcgis-map>
+    </section>
+  </main>
+
+  <script type="module">
+    const mapElement = document.getElementById("map");
+    const webmapInput = document.getElementById("webmapId");
+    const loadButton = document.getElementById("loadMap");
+    const status = document.getElementById("status");
+
+    async function loadWebMap() {
+      const itemId = webmapInput.value.trim();
+
+      if (!/^[a-fA-F0-9]{32}$/.test(itemId)) {
+        status.textContent = "Enter a valid 32-character ArcGIS Web Map item ID.";
+        return;
+      }
+
+      status.textContent = "Loading Web Map…";
+      loadButton.disabled = true;
+
+      try {
+        mapElement.itemId = itemId;
+        await mapElement.viewOnReady();
+        await mapElement.map.load();
+
+        const title =
+          mapElement.map?.portalItem?.title ||
+          "Web Map";
+
+        status.textContent = `Loaded: ${title}`;
+      } catch (error) {
+        console.error(error);
+        status.textContent =
+          "The map could not be loaded. Confirm that the item ID is a Web Map and that you have permission to access it.";
+      } finally {
+        loadButton.disabled = false;
+      }
+    }
+
+    loadButton.addEventListener("click", loadWebMap);
+
+    webmapInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        loadWebMap();
+      }
+    });
+
+    try {
+      await mapElement.viewOnReady();
+      await mapElement.map.load();
+      const title =
+        mapElement.map?.portalItem?.title ||
+        "Sample Web Map";
+      status.textContent = `Loaded: ${title}`;
+    } catch (error) {
+      console.error(error);
+      status.textContent = "The sample map could not be loaded.";
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+<title>Interactive Map — ArcGIS Online</title>
+
+<!--
+  Built with the ArcGIS Maps SDK for JavaScript, v5.1 — Esri's current
+  component-based architecture (arcgis-map, arcgis-basemap-gallery, etc).
+  As of SDK 5.0, the older esri/widgets/* classes are deprecated in favor
+  of these web components, though they still work if you have legacy code.
+-->
+
+<!-- Fonts: Fraunces (display) + IBM Plex Mono (technical / coordinate readout) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!--
+  ArcGIS API key
+  ==============
+  Basemaps (and most other ArcGIS location services) require a free API key.
+    1. Sign in or create a free account at https://location.arcgis.com
+    2. Create an API key with the "Basemaps" privilege
+    3. Paste it below, replacing YOUR_ARCGIS_API_KEY
+
+  This must be defined before the SDK script tag loads, so the SDK can
+  pick it up during initialization.
+-->
+<script>
+  var esriConfig = {
+    apiKey: "YOUR_ARCGIS_API_KEY"
+  };
+</script>
+
+<!-- Load the ArcGIS Maps SDK for JavaScript from CDN -->
+<script type="module" src="https://js.arcgis.com/5.1/"></script>
+
+<style>
+  :root {
+    --ink: #17232d;
+    --parchment: #f4ecd8;
+    --brass: #c68a3d;
+    --brass-soft: #dba75f;
+    --slate: #8fa0ac;
+    --off-white: #f6f2e9;
+
+    /* Tint Calcite's built-in map controls (zoom, home, gallery) to match */
+    --calcite-color-brand: #c68a3d;
+    --calcite-color-brand-hover: #dba75f;
+    --calcite-color-brand-press: #b37a2f;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--ink);
+    color: var(--off-white);
+    font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    flex: 0 0 auto;
+    padding: 16px 24px 14px;
+    background: var(--ink);
+    border-bottom: 1px solid rgba(198, 138, 61, 0.35);
+  }
+
+  header .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brass-soft);
+    margin-bottom: 4px;
+  }
+
+  header h1 {
+    margin: 0;
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 600;
+    font-size: 24px;
+    letter-spacing: 0.01em;
+    color: var(--off-white);
+  }
+
+  main {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  arcgis-map {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Coordinate readout — updates as the pointer moves over the map */
+  #coord-plate {
+    position: absolute;
+    left: 14px;
+    bottom: 32px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px;
+    background: rgba(23, 35, 45, 0.92);
+    border: 1px solid rgba(198, 138, 61, 0.45);
+    border-radius: 3px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--off-white);
+    backdrop-filter: blur(3px);
+    pointer-events: none;
+  }
+
+  #coord-plate .label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brass-soft);
+  }
+
+  #coord-plate .sep {
+    width: 1px;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  /* API key reminder banner */
+  #key-notice {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    max-width: 480px;
+    padding: 12px 16px;
+    background: var(--parchment);
+    color: var(--ink);
+    border-radius: 4px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+
+  #key-notice a { color: #8a5a1e; }
+
+  #key-notice code {
+    background: rgba(0, 0, 0, 0.08);
+    padding: 1px 4px;
+    border-radius: 2px;
+  }
+
+  #key-notice button {
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    opacity: 0.5;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 0;
+  }
+
+  #key-notice button:hover { opacity: 1; }
+
+  @media (max-width: 560px) {
+    header { padding: 12px 16px; }
+    header h1 { font-size: 19px; }
+    #coord-plate { font-size: 11px; padding: 7px 10px; gap: 8px; }
+    #key-notice { left: 12px; right: 12px; transform: none; max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">ArcGIS Online · Web Map Viewer</div>
+  <h1>Interactive Map</h1>
+</header>
+
+<main>
+  <div id="key-notice" role="status">
+    <span>
+      <strong>Add your ArcGIS API key</strong> to load basemaps — it's free.
+      Get one at <a href="https://location.arcgis.com" target="_blank" rel="noopener">location.arcgis.com</a>,
+      then paste it in place of <code>YOUR_ARCGIS_API_KEY</code> near the top of this file.
+    </span>
+    <button type="button" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <arcgis-map basemap="arcgis/topographic" center="0, 20" zoom="2">
+    <arcgis-zoom slot="top-left"></arcgis-zoom>
+    <arcgis-home slot="top-left"></arcgis-home>
+    <arcgis-basemap-gallery slot="top-right"></arcgis-basemap-gallery>
+  </arcgis-map>
+
+  <div id="coord-plate">
+    <span class="label">Lat / Lon</span>
+    <span id="coord-value">move over the map</span>
+    <span class="sep"></span>
+    <span class="label">Scale</span>
+    <span id="scale-value">—</span>
+  </div>
+</main>
+
+<script type="module">
+  const mapEl = document.querySelector('arcgis-map');
+  const coordValue = document.getElementById('coord-value');
+  const scaleValue = document.getElementById('scale-value');
+  const keyNotice = document.getElementById('key-notice');
+
+  keyNotice.querySelector('button').addEventListener('click', () => {
+    keyNotice.style.display = 'none';
+  });
+
+  // Hide the reminder automatically once a real key has been set
+  if (window.esriConfig?.apiKey && window.esriConfig.apiKey !== 'YOUR_ARCGIS_API_KEY') {
+    keyNotice.style.display = 'none';
+  }
+
+  function formatCoords(point) {
+    const lat = point.latitude;
+    const lon = point.longitude;
+    const latDir = lat >= 0 ? 'N' : 'S';
+    const lonDir = lon >= 0 ? 'E' : 'W';
+    return `${Math.abs(lat).toFixed(3)}° ${latDir}   ${Math.abs(lon).toFixed(3)}° ${lonDir}`;
+  }
+
+  mapEl.addEventListener('arcgisViewReadyChange', () => {
+    const view = mapEl.view;
+    if (!view) return;
+
+    view.on('pointer-move', (evt) => {
+      const point = view.toMap({ x: evt.x, y: evt.y });
+      if (point) coordValue.textContent = formatCoords(point);
+    });
+
+    const updateScale = () => {
+      scaleValue.textContent = `1 : ${Math.round(view.scale).toLocaleString('en-US')}`;
+    };
+    updateScale();
+    view.watch('stationary', (isStationary) => {
+      if (isStationary) updateScale();
+    });
+  });
+</script>
+
+</body>
+</html>
