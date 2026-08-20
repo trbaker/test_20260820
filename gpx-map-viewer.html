@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GPX Trail Viewer — ArcGIS</title>
+
+<link rel="stylesheet" href="https://js.arcgis.com/4.29/esri/themes/light/main.css" />
+<script src="https://js.arcgis.com/4.29/"></script>
+
+<style>
+  :root {
+    --ink: #1f2a24;
+    --pine: #2f6d4f;
+    --pine-dark: #24543d;
+    --marker: #d9531e;
+    --paper: #f7f6f2;
+    --line: #dcd8cf;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* ---------- Top bar ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    flex: 0 0 auto;
+    z-index: 5;
+  }
+
+  header .logo {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+  }
+
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+
+  header h1 span {
+    color: var(--pine);
+  }
+
+  #fileStatus {
+    margin-left: auto;
+    font-size: 12.5px;
+    color: #5b6560;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    line-height: 1.35;
+  }
+
+  #fileStatus strong { color: var(--ink); font-weight: 600; }
+
+  #clearBtn {
+    display: none;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  #clearBtn:hover { border-color: var(--pine); color: var(--pine); }
+  #clearBtn:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  /* ---------- Map ---------- */
+  #viewDiv {
+    flex: 1 1 auto;
+    position: relative;
+  }
+
+  /* ---------- Drop hint (empty state) ---------- */
+  #dropHint {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    transform: translateX(-50%);
+    background: rgba(31, 42, 36, 0.88);
+    color: #f2f1ec;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+  }
+
+  #dropHint svg { flex: 0 0 auto; }
+
+  /* ---------- Drag overlay ---------- */
+  #dropOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(47, 109, 79, 0.18);
+    border: 3px dashed var(--pine);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #dropOverlay.active { display: flex; }
+
+  #dropOverlay .panel {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 26px 42px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--pine-dark);
+  }
+
+  #dropOverlay .panel small {
+    display: block;
+    margin-top: 6px;
+    font-weight: 400;
+    font-size: 12.5px;
+    color: #5b6560;
+  }
+
+  /* ---------- Toast for errors ---------- */
+  #toast {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #8c2f1b;
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    z-index: 12;
+    display: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+    max-width: 70%;
+  }
+
+  /* ---------- Popup polish ---------- */
+  .esri-popup__header-title { font-weight: 600; }
+
+  .gpx-popup-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12.5px;
+  }
+  .gpx-popup-table td {
+    padding: 4px 6px;
+    border-bottom: 1px solid #eee;
+    vertical-align: top;
+  }
+  .gpx-popup-table td:first-child {
+    font-weight: 600;
+    color: var(--pine-dark);
+    white-space: nowrap;
+    width: 1%;
+  }
+
+  @media (max-width: 560px) {
+    #fileStatus { display: none; }
+  }
+</style>
+</head>
+
+<body>
+<div id="app">
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M4 24 L12 8 L18 19 L22 13 L28 24 Z" fill="#2f6d4f"/>
+      <circle cx="22" cy="8" r="3" fill="#d9531e"/>
+    </svg>
+    <h1>GPX <span>Trail Viewer</span></h1>
+    <div id="fileStatus" aria-live="polite"></div>
+    <button id="clearBtn" type="button">Clear map</button>
+  </header>
+
+  <div id="viewDiv">
+    <div id="dropHint">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 1v9M8 10l-3.2-3.2M8 10l3.2-3.2" stroke="#f2f1ec" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M2.5 12.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1" stroke="#f2f1ec" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      Drag &amp; drop a <strong>&nbsp;.gpx&nbsp;</strong> file anywhere on the map
+    </div>
+    <div id="dropOverlay" role="presentation">
+      <div class="panel">
+        Drop GPX file to map it
+        <small>Waypoints, tracks, and routes are supported</small>
+      </div>
+    </div>
+    <div id="toast" role="alert"></div>
+  </div>
+</div>
+
+<script>
+require([
+  "esri/Map",
+  "esri/views/MapView",
+  "esri/layers/GraphicsLayer",
+  "esri/Graphic",
+  "esri/widgets/BasemapGallery",
+  "esri/widgets/Expand",
+  "esri/geometry/Point",
+  "esri/geometry/Polyline",
+  "esri/PopupTemplate"
+], function (Map, MapView, GraphicsLayer, Graphic, BasemapGallery, Expand, Point, Polyline, PopupTemplate) {
+
+  /* ----------------------------------------------------------
+     Map & view
+  ---------------------------------------------------------- */
+  const gpxLayer = new GraphicsLayer({ title: "GPX data" });
+
+  const map = new Map({
+    basemap: "topo-vector",
+    layers: [gpxLayer]
+  });
+
+  const view = new MapView({
+    container: "viewDiv",
+    map: map,
+    center: [-98.5, 39.5],   // continental US
+    zoom: 4,
+    popup: {
+      dockEnabled: false,
+      dockOptions: { buttonEnabled: false }
+    }
+  });
+
+  /* ----------------------------------------------------------
+     Basemap selector (gallery inside an Expand widget)
+  ---------------------------------------------------------- */
+  const basemapGallery = new BasemapGallery({ view: view });
+  const bgExpand = new Expand({
+    view: view,
+    content: basemapGallery,
+    expandIcon: "basemap",
+    expandTooltip: "Choose a basemap"
+  });
+  view.ui.add(bgExpand, "top-right");
+
+  /* ----------------------------------------------------------
+     Symbols
+  ---------------------------------------------------------- */
+  const waypointSymbol = {
+    type: "simple-marker",
+    style: "circle",
+    color: [217, 83, 30, 0.95],
+    size: 11,
+    outline: { color: [255, 255, 255], width: 1.6 }
+  };
+
+  const trackSymbol = {
+    type: "simple-line",
+    color: [47, 109, 79, 0.9],
+    width: 3,
+    cap: "round",
+    join: "round"
+  };
+
+  const routeSymbol = {
+    type: "simple-line",
+    color: [30, 90, 160, 0.9],
+    width: 3,
+    style: "short-dash",
+    cap: "round"
+  };
+
+  /* ----------------------------------------------------------
+     Popup template for waypoints
+  ---------------------------------------------------------- */
+  function esc(v) {
+    return String(v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  const waypointPopup = new PopupTemplate({
+    title: "{name}",
+    content: function (feature) {
+      const a = feature.graphic.attributes;
+      const rows = [];
+      const fields = [
+        ["Description", a.desc],
+        ["Comment", a.cmt],
+        ["Elevation", a.ele !== null && a.ele !== "" ? a.ele + " m" : null],
+        ["Time", a.time],
+        ["Symbol", a.sym],
+        ["Type", a.type],
+        ["Latitude", a.lat],
+        ["Longitude", a.lon]
+      ];
+      fields.forEach(([label, value]) => {
+        if (value !== null && value !== undefined && value !== "") {
+          rows.push("<tr><td>" + label + "</td><td>" + esc(value) + "</td></tr>");
+        }
+      });
+      const div = document.createElement("div");
+      div.innerHTML = rows.length
+        ? '<table class="gpx-popup-table">' + rows.join("") + "</table>"
+        : "<em>No additional attributes in the GPX file.</em>";
+      return div;
+    }
+  });
+
+  const linePopup = new PopupTemplate({
+    title: "{name}",
+    content: "{kind} &middot; {pointCount} points"
+  });
+
+  /* ----------------------------------------------------------
+     GPX parsing
+  ---------------------------------------------------------- */
+  function childText(parent, tag) {
+    const el = parent.getElementsByTagName(tag)[0];
+    return el && el.textContent ? el.textContent.trim() : "";
+  }
+
+  function parseGpx(xmlText) {
+    const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length) {
+      throw new Error("The file is not valid XML.");
+    }
+    if (!doc.getElementsByTagName("gpx").length) {
+      throw new Error("No <gpx> root element found — is this a GPX file?");
+    }
+
+    const graphics = [];
+    let wptCount = 0, trkCount = 0, rteCount = 0;
+
+    // --- Waypoints ---
+    const wpts = doc.getElementsByTagName("wpt");
+    for (let i = 0; i < wpts.length; i++) {
+      const w = wpts[i];
+      const lat = parseFloat(w.getAttribute("lat"));
+      const lon = parseFloat(w.getAttribute("lon"));
+      if (isNaN(lat) || isNaN(lon)) continue;
+
+      wptCount++;
+      graphics.push(new Graphic({
+        geometry: new Point({ latitude: lat, longitude: lon }),
+        symbol: waypointSymbol,
+        attributes: {
+          name: childText(w, "name") || "Waypoint " + wptCount,
+          desc: childText(w, "desc"),
+          cmt:  childText(w, "cmt"),
+          ele:  childText(w, "ele"),
+          time: childText(w, "time"),
+          sym:  childText(w, "sym"),
+          type: childText(w, "type"),
+          lat:  lat.toFixed(6),
+          lon:  lon.toFixed(6)
+        },
+        popupTemplate: waypointPopup
+      }));
+    }
+
+    // --- Tracks (each trkseg becomes a path) ---
+    const trks = doc.getElementsByTagName("trk");
+    for (let i = 0; i < trks.length; i++) {
+      const t = trks[i];
+      const paths = [];
+      let pts = 0;
+      const segs = t.getElementsByTagName("trkseg");
+      for (let s = 0; s < segs.length; s++) {
+        const path = [];
+        const tps = segs[s].getElementsByTagName("trkpt");
+        for (let p = 0; p < tps.length; p++) {
+          const lat = parseFloat(tps[p].getAttribute("lat"));
+          const lon = parseFloat(tps[p].getAttribute("lon"));
+          if (!isNaN(lat) && !isNaN(lon)) { path.push([lon, lat]); pts++; }
+        }
+        if (path.length > 1) paths.push(path);
+      }
+      if (!paths.length) continue;
+
+      trkCount++;
+      graphics.push(new Graphic({
+        geometry: new Polyline({ paths: paths, spatialReference: { wkid: 4326 } }),
+        symbol: trackSymbol,
+        attributes: {
+          name: childText(t, "name") || "Track " + trkCount,
+          kind: "Track",
+          pointCount: pts
+        },
+        popupTemplate: linePopup
+      }));
+    }
+
+    // --- Routes ---
+    const rtes = doc.getElementsByTagName("rte");
+    for (let i = 0; i < rtes.length; i++) {
+      const r = rtes[i];
+      const path = [];
+      const rps = r.getElementsByTagName("rtept");
+      for (let p = 0; p < rps.length; p++) {
+        const lat = parseFloat(rps[p].getAttribute("lat"));
+        const lon = parseFloat(rps[p].getAttribute("lon"));
+        if (!isNaN(lat) && !isNaN(lon)) path.push([lon, lat]);
+      }
+      if (path.length < 2) continue;
+
+      rteCount++;
+      graphics.push(new Graphic({
+        geometry: new Polyline({ paths: [path], spatialReference: { wkid: 4326 } }),
+        symbol: routeSymbol,
+        attributes: {
+          name: childText(r, "name") || "Route " + rteCount,
+          kind: "Route",
+          pointCount: path.length
+        },
+        popupTemplate: linePopup
+      }));
+    }
+
+    return { graphics, wptCount, trkCount, rteCount };
+  }
+
+  /* ----------------------------------------------------------
+     UI helpers
+  ---------------------------------------------------------- */
+  const dropHint   = document.getElementById("dropHint");
+  const overlay    = document.getElementById("dropOverlay");
+  const toast      = document.getElementById("toast");
+  const fileStatus = document.getElementById("fileStatus");
+  const clearBtn   = document.getElementById("clearBtn");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.style.display = "none"), 5000);
+  }
+
+  function loadGpxFile(file) {
+    const reader = new FileReader();
+    reader.onerror = () => showToast("Could not read the file.");
+    reader.onload = () => {
+      try {
+        const { graphics, wptCount, trkCount, rteCount } = parseGpx(reader.result);
+        if (!graphics.length) {
+          showToast("No mappable waypoints, tracks, or routes were found in " + file.name + ".");
+          return;
+        }
+
+        gpxLayer.removeAll();
+        gpxLayer.addMany(graphics);
+        view.closePopup();
+
+        view.goTo(graphics, { duration: 900 }).catch(() => {});
+
+        const parts = [];
+        if (wptCount) parts.push(wptCount + " waypoint" + (wptCount > 1 ? "s" : ""));
+        if (trkCount) parts.push(trkCount + " track"    + (trkCount > 1 ? "s" : ""));
+        if (rteCount) parts.push(rteCount + " route"    + (rteCount > 1 ? "s" : ""));
+
+        fileStatus.innerHTML = "<strong>" + esc(file.name) + "</strong><br>" + parts.join(" · ");
+        clearBtn.style.display = "inline-block";
+        dropHint.style.display = "none";
+      } catch (err) {
+        showToast("Couldn't load " + file.name + ": " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  clearBtn.addEventListener("click", () => {
+    gpxLayer.removeAll();
+    view.closePopup();
+    fileStatus.textContent = "";
+    clearBtn.style.display = "none";
+    dropHint.style.display = "flex";
+  });
+
+  /* ----------------------------------------------------------
+     Drag & drop wiring (whole window)
+  ---------------------------------------------------------- */
+  let dragDepth = 0;
+
+  window.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    dragDepth++;
+    overlay.classList.add("active");
+  });
+
+  window.addEventListener("dragover", (e) => {
+    e.preventDefault();                      // required so drop fires
+    e.dataTransfer.dropEffect = "copy";
+  });
+
+  window.addEventListener("dragleave", (e) => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.classList.remove("active");
+  });
+
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.classList.remove("active");
+
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+
+    const gpx = Array.from(files).find(f => /\.gpx$/i.test(f.name));
+    if (!gpx) {
+      showToast("Please drop a .gpx file.");
+      return;
+    }
+    loadGpxFile(gpx);
+  });
+});
+</script>
+</body>
+</html>
